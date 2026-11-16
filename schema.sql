@@ -1,0 +1,18 @@
+DROP TABLE IF EXISTS audit_log; DROP TABLE IF EXISTS notifications; DROP TABLE IF EXISTS messages; DROP TABLE IF EXISTS message_threads; DROP TABLE IF EXISTS consents; DROP TABLE IF EXISTS intake_forms; DROP TABLE IF EXISTS waitlist_offers; DROP TABLE IF EXISTS waitlist_entries; DROP TABLE IF EXISTS appointments; DROP TABLE IF EXISTS schedule_exceptions; DROP TABLE IF EXISTS availability_rules; DROP TABLE IF EXISTS appointment_types; DROP TABLE IF EXISTS provider_profiles; DROP TABLE IF EXISTS patient_profiles; DROP TABLE IF EXISTS users;
+CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,name TEXT NOT NULL,role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE patient_profiles(user_id INTEGER PRIMARY KEY,dob TEXT,phone TEXT,preferred_contact TEXT,emergency_contact TEXT,FOREIGN KEY(user_id) REFERENCES users(id));
+CREATE TABLE provider_profiles(user_id INTEGER PRIMARY KEY,specialty TEXT,location TEXT,timezone TEXT,active INTEGER DEFAULT 1,FOREIGN KEY(user_id) REFERENCES users(id));
+CREATE TABLE appointment_types(id INTEGER PRIMARY KEY,code TEXT UNIQUE,name TEXT,duration_min INTEGER,requires_intake INTEGER,active INTEGER DEFAULT 1);
+CREATE TABLE availability_rules(id INTEGER PRIMARY KEY,provider_id INTEGER,weekday INTEGER,start_time TEXT,end_time TEXT,effective_start TEXT,effective_end TEXT,location TEXT,FOREIGN KEY(provider_id) REFERENCES users(id));
+CREATE TABLE schedule_exceptions(id INTEGER PRIMARY KEY,provider_id INTEGER,start_at TEXT,end_at TEXT,kind TEXT,reason TEXT,FOREIGN KEY(provider_id) REFERENCES users(id));
+CREATE TABLE appointments(id INTEGER PRIMARY KEY,patient_id INTEGER,provider_id INTEGER,type_id INTEGER,start_at TEXT,end_at TEXT,location TEXT,status TEXT,reason TEXT,created_at TEXT,checked_in_at TEXT,version INTEGER DEFAULT 1,idempotency_key TEXT,FOREIGN KEY(patient_id) REFERENCES users(id),FOREIGN KEY(provider_id) REFERENCES users(id),FOREIGN KEY(type_id) REFERENCES appointment_types(id));
+CREATE TABLE waitlist_entries(id INTEGER PRIMARY KEY,patient_id INTEGER,type_id INTEGER,provider_id INTEGER,earliest TEXT,latest TEXT,priority INTEGER DEFAULT 0,status TEXT,created_at TEXT);
+CREATE TABLE waitlist_offers(id INTEGER PRIMARY KEY,entry_id INTEGER,slot_start TEXT,expires_at TEXT,status TEXT,created_at TEXT);
+CREATE TABLE intake_forms(id INTEGER PRIMARY KEY,appointment_id INTEGER,patient_id INTEGER,allergies TEXT,medications TEXT,symptoms TEXT,completed INTEGER DEFAULT 0,submitted_at TEXT,updated_at TEXT);
+CREATE TABLE consents(id INTEGER PRIMARY KEY,appointment_id INTEGER,patient_id INTEGER,consent_type TEXT,response TEXT,signed_name TEXT,signed_at TEXT);
+CREATE TABLE message_threads(id INTEGER PRIMARY KEY,patient_id INTEGER,provider_id INTEGER,subject TEXT,status TEXT,created_at TEXT);
+CREATE TABLE messages(id INTEGER PRIMARY KEY,thread_id INTEGER,sender_id INTEGER,body TEXT,created_at TEXT,staff_only INTEGER DEFAULT 0);
+CREATE TABLE notifications(id INTEGER PRIMARY KEY,user_id INTEGER,appointment_id INTEGER,kind TEXT,channel TEXT,status TEXT,scheduled_at TEXT,sent_at TEXT,dedup_key TEXT);
+CREATE TABLE audit_log(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,object_type TEXT,object_id TEXT,details TEXT,created_at TEXT,correlation_id TEXT);
+CREATE INDEX idx_appointments_provider_time ON appointments(provider_id,start_at,end_at);
+CREATE INDEX idx_appointments_patient_time ON appointments(patient_id,start_at,end_at);

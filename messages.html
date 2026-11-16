@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>Secure Messages</h1>{% for t in threads %}<div class="card"><a href="{{url_for('thread',tid=t.id)}}">{{t.subject}}</a> · {{t.patient}} / {{t.provider}} · {{t.status}}</div>{% endfor %}{% endblock %}

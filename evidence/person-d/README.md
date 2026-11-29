@@ -17,8 +17,8 @@ Risk: 1 = most harmful, 3 = least harmful
 | ID | What I tested | Requirement | Technique | Risk | Status |
 |---|---|---|---|---|---|
 | TC-D01 | Reminder job run twice | FR-40, NFR-12 | Negative / retry | 1 | Fail |
-| TC-D02 | Pat tries to see Casey's appointments | FR-41, FR-15 | Negative / authorization | 1 | Fail |
-| TC-D03 | Staff-only message in patient API | FR-42, BR-09 | Negative / data privacy | 1 | Fail |
+| TC-D02 | Reminder uses patient's preferred contact | FR-39 | ECP (email vs sms patients) | 2 | Fail |
+| TC-D03 | Slot API with a bad date | NFR-08, NFR-06 | Negative / invalid input | 3 | Fail |
 | TC-D04 | Reminders for past appointments | FR-39 | ECP (past vs upcoming) | 2 | Fail |
 | TC-D05 | Slot API offers a booked time | FR-06, BR-01 | BVA / interval | 2 | Fail |
 | TC-D06 | Data-quality report finds overlaps | FR-43 | Integration | 2 | Fail |
@@ -34,20 +34,20 @@ Risk: 1 = most harmful, 3 = least harmful
 - **Actual:** 2 reminders per appointment. A new one is added every time the job runs.
 - **Status:** Fail -> DEF-D01
 
-### TC-D02 - Pat tries to see Casey's appointments (Risk 1)
-- **Requirement:** FR-41, FR-15 | **Technique:** Negative / authorization
-- **Precondition:** Logged in as Pat (patient 1). Casey is patient 2.
-- **Steps:** `GET /api/patient/2/appointments`
-- **Expected:** 403 Forbidden.
-- **Actual:** 200 OK with Casey's appointment (Dr. Morgan, 9/21 13:30, reason "Knee pain").
+### TC-D02 - Reminder uses patient's preferred contact (Risk 2)
+- **Requirement:** FR-39 | **Technique:** ECP (patients who prefer email vs patients who prefer sms)
+- **Precondition:** Casey (patient 2) has `preferred_contact = sms` in the seed data. Logged in as admin.
+- **Steps:** `POST /jobs/reminders`, then check the channel on Casey's reminder.
+- **Expected:** Casey's reminder is sent by sms.
+- **Actual:** It was sent by email. Every reminder goes by email no matter what the patient picked.
 - **Status:** Fail -> DEF-D02
 
-### TC-D03 - Staff-only message in patient API (Risk 1)
-- **Requirement:** FR-42, BR-09 | **Technique:** Negative / data privacy
-- **Precondition:** Dr. Lee writes a staff-only message ("STAFF ONLY note about Casey") in Casey's thread. Logged in as Pat.
-- **Steps:** `GET /api/patient/1/appointments`
-- **Expected:** The staff-only message is not in the response.
-- **Actual:** The message shows up in a `staff_note` field on Pat's appointment.
+### TC-D03 - Slot API with a bad date (Risk 3)
+- **Requirement:** NFR-08, NFR-06 | **Technique:** Negative / invalid input
+- **Precondition:** None.
+- **Steps:** `GET /api/providers/3/slots?date=abc`
+- **Expected:** 400 Bad Request with a JSON error message.
+- **Actual:** 500 Internal Server Error (the app crashes on the bad date).
 - **Status:** Fail -> DEF-D03
 
 ### TC-D04 - Reminders for past appointments (Risk 2)
@@ -87,8 +87,8 @@ Risk: 1 = most harmful, 3 = least harmful
 | ID | Defect | Severity | Requirement |
 |---|---|---|---|
 | DEF-D01 | Reminder job makes duplicates every time it runs. It saves a `dedup_key` but never checks it. | High | FR-40, NFR-12 |
-| DEF-D02 | Patient API only checks that you're logged in, not that it's your own data. Any patient can see anyone's appointments. | Critical | FR-41, FR-15 |
-| DEF-D03 | Patient API grabs the provider's latest message from any thread, even staff-only ones about other patients. | Critical | FR-42, BR-09 |
+| DEF-D02 | Reminder channel is always email. The patient's `preferred_contact` is never used. | Medium | FR-39 |
+| DEF-D03 | A bad date makes the slot API crash with a 500 error instead of returning a JSON error. | Low | NFR-08, NFR-06 |
 | DEF-D04 | Reminder job sends to every SCHEDULED appointment, even past ones. | Medium | FR-39 |
 | DEF-D05 | The overlap check in `domain.py` only looks at when other appointments start, so it misses one that started earlier. Booking uses the same check, so double-booking can happen (also Person B's area). | High | FR-06, FR-10, BR-01 |
 | DEF-D06 | Data-quality report only checks for the exact same start time. | Medium | FR-43 |
@@ -96,9 +96,8 @@ Risk: 1 = most harmful, 3 = least harmful
 
 ## Other things I noticed (not tested)
 - There's no way for a patient to accept a waitlist offer (FR-23). The route doesn't exist, so it's **blocked**.
-- Reminders always go by email, even though Casey's preference is SMS (FR-39).
 - The slot API ignores blocked times and closed days (FR-06, BR-03).
-- A bad date like `?date=abc` crashes with a 500 error instead of a JSON error (NFR-08).
+- The patient API letting patients see other patients' data and staff-only notes (FR-41, FR-42) is covered by Angelica's tests A17 and A19 under authentication and privacy, so I didn't repeat them.
 - Reschedule and cancel don't check the version number, so one update could overwrite another (FR-45). This is more Person B's area.
 
 ## Why some things weren't tested

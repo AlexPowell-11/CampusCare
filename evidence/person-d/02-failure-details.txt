@@ -1,12 +1,12 @@
-Person D test run with --runxfail (shows actual vs expected) - 2026-11-20 08:45
+Person D test run with --runxfail (shows actual vs expected) - 2026-11-29 10:34
 ============================= test session starts ==============================
 platform darwin -- Python 3.12.16, pytest-8.4.2, pluggy-1.7.0 -- /Users/jaylenmonroe/Documents/GitHub/CampusCare/.venv/bin/python
 rootdir: /Users/jaylenmonroe/Documents/GitHub/CampusCare
 collecting ... collected 7 items
 
 tests/test_api_reminders.py::test_reminder_job_twice_no_duplicates FAILED [ 14%]
-tests/test_api_reminders.py::test_patient_cannot_see_other_patient_appointments FAILED [ 28%]
-tests/test_api_reminders.py::test_patient_api_hides_staff_only_messages FAILED [ 42%]
+tests/test_api_reminders.py::test_reminder_uses_patient_preferred_contact FAILED [ 28%]
+tests/test_api_reminders.py::test_slot_api_bad_date_gives_json_error FAILED [ 42%]
 tests/test_api_reminders.py::test_reminders_only_for_upcoming_appointments FAILED [ 57%]
 tests/test_api_reminders.py::test_slots_do_not_include_booked_time FAILED [ 71%]
 tests/test_api_reminders.py::test_data_quality_finds_overlapping_appointments FAILED [ 85%]
@@ -31,39 +31,60 @@ E           AssertionError: appointment 1 got 2 reminders
 E           assert 2 == 1
 
 tests/test_api_reminders.py:75: AssertionError
-______________ test_patient_cannot_see_other_patient_appointments ______________
+_________________ test_reminder_uses_patient_preferred_contact _________________
 
 client = <FlaskClient <Flask 'app'>>
 
-    @pytest.mark.xfail(reason="DEF-D02: patient API doesn't check who is asking")
-    def test_patient_cannot_see_other_patient_appointments(client):
-        login(client, "pat@example.com", "student")  # Pat is patient 1
-        response = client.get("/api/patient/2/appointments")  # Casey is patient 2
->       assert response.status_code == 403
-E       assert 200 == 403
-E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
-
-tests/test_api_reminders.py:83: AssertionError
-__________________ test_patient_api_hides_staff_only_messages __________________
-
-client = <FlaskClient <Flask 'app'>>
-
-    @pytest.mark.xfail(reason="DEF-D03: staff-only message shows up in patient API")
-    def test_patient_api_hides_staff_only_messages(client):
-        # Dr. Lee (user 3) writes a staff-only note in Casey's (user 2) thread
-        run_sql(client, "INSERT INTO message_threads(id, patient_id, provider_id, subject) VALUES(1, 2, 3, 'Follow up')")
-        run_sql(client, "INSERT INTO messages(thread_id, sender_id, body, staff_only) VALUES(1, 3, 'STAFF ONLY note about Casey', 1)")
+    @pytest.mark.xfail(reason="DEF-D02: reminders always go by email, patient preference is ignored")
+    def test_reminder_uses_patient_preferred_contact(client):
+        # Casey (patient 2) has preferred_contact = 'sms' in the seed data
+        login(client, "admin@example.com", "admin")
+        client.post("/jobs/reminders")
     
-        login(client, "pat@example.com", "student")
-        response = client.get("/api/patient/1/appointments")
->       assert "STAFF ONLY note about Casey" not in response.get_data(as_text=True)
-E       assert 'STAFF ONLY ... about Casey' not in '[{"checked_...rsion":1}]\n'
+        rows = run_sql(client, "SELECT channel FROM notifications WHERE user_id = 2")
+>       assert rows[0][0] == "sms"
+E       AssertionError: assert 'email' == 'sms'
 E         
-E         'STAFF ONLY note about Casey' is contained here:
-E           [{"checked_in_at":null,"created_at":"2026-08-20T10:00","end_at":"2026-09-14T10:20","id":1,"idempotency_key":"seed-1","location":"Armstrong Clinic","patient_id":1,"provider_id":3,"reason":"Headache","staff_note":"STAFF ONLY note about Casey","start_at":"2026-09-14T10:00","status":"SCHEDULED","type_id":1,"version":1}]
-E         ?                                                                                                                                                                                                                     +++++++++++++++++++++++++++
+E         - sms
+E         + email
 
-tests/test_api_reminders.py:95: AssertionError
+tests/test_api_reminders.py:86: AssertionError
+___________________ test_slot_api_bad_date_gives_json_error ____________________
+
+client = <FlaskClient <Flask 'app'>>
+
+    @pytest.mark.xfail(reason="DEF-D03: bad date crashes the slot API with a 500 error")
+    def test_slot_api_bad_date_gives_json_error(client):
+        # turn off test mode crashing so we can see what a real user would get
+        app_module.app.config["PROPAGATE_EXCEPTIONS"] = False
+        response = client.get("/api/providers/3/slots?date=abc")
+        app_module.app.config["PROPAGATE_EXCEPTIONS"] = None
+    
+        # should be a 400 "bad request" with a JSON error message
+>       assert response.status_code == 400
+E       assert 500 == 400
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/test_api_reminders.py:98: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    app:app.py:875 Exception on /api/providers/3/slots [GET]
+Traceback (most recent call last):
+  File "/Users/jaylenmonroe/Documents/GitHub/CampusCare/.venv/lib/python3.12/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jaylenmonroe/Documents/GitHub/CampusCare/.venv/lib/python3.12/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jaylenmonroe/Documents/GitHub/CampusCare/.venv/lib/python3.12/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jaylenmonroe/Documents/GitHub/CampusCare/.venv/lib/python3.12/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jaylenmonroe/Documents/GitHub/CampusCare/app.py", line 110, in slots
+    d=datetime.fromisoformat(date); weekday=d.weekday()
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: Invalid isoformat string: 'abc'
 ________________ test_reminders_only_for_upcoming_appointments _________________
 
 client = <FlaskClient <Flask 'app'>>
@@ -78,7 +99,7 @@ client = <FlaskClient <Flask 'app'>>
 >       assert rows[0][0] == 0
 E       assert 2 == 0
 
-tests/test_api_reminders.py:106: AssertionError
+tests/test_api_reminders.py:110: AssertionError
 ____________________ test_slots_do_not_include_booked_time _____________________
 
 client = <FlaskClient <Flask 'app'>>
@@ -92,7 +113,7 @@ client = <FlaskClient <Flask 'app'>>
 >       assert "2026-09-21T13:40" not in slots
 E       AssertionError: assert '2026-09-21T13:40' not in ['2026-09-21T13:00', '2026-09-21T13:40', '2026-09-21T14:00', '2026-09-21T14:20', '2026-09-21T14:40', '2026-09-21T15:00', ...]
 
-tests/test_api_reminders.py:116: AssertionError
+tests/test_api_reminders.py:120: AssertionError
 _______________ test_data_quality_finds_overlapping_appointments _______________
 
 client = <FlaskClient <Flask 'app'>>
@@ -109,7 +130,7 @@ client = <FlaskClient <Flask 'app'>>
 E       assert 0 > 0
 E        +  where 0 = len([])
 
-tests/test_api_reminders.py:128: AssertionError
+tests/test_api_reminders.py:132: AssertionError
 ___________________ test_waitlist_offer_rejects_booked_slot ____________________
 
 client = <FlaskClient <Flask 'app'>>
@@ -125,13 +146,13 @@ client = <FlaskClient <Flask 'app'>>
 >       assert rows[0][0] == 0
 E       assert 1 == 0
 
-tests/test_api_reminders.py:140: AssertionError
+tests/test_api_reminders.py:144: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_api_reminders.py::test_reminder_job_twice_no_duplicates - A...
-FAILED tests/test_api_reminders.py::test_patient_cannot_see_other_patient_appointments
-FAILED tests/test_api_reminders.py::test_patient_api_hides_staff_only_messages
+FAILED tests/test_api_reminders.py::test_reminder_uses_patient_preferred_contact
+FAILED tests/test_api_reminders.py::test_slot_api_bad_date_gives_json_error
 FAILED tests/test_api_reminders.py::test_reminders_only_for_upcoming_appointments
 FAILED tests/test_api_reminders.py::test_slots_do_not_include_booked_time - A...
 FAILED tests/test_api_reminders.py::test_data_quality_finds_overlapping_appointments
 FAILED tests/test_api_reminders.py::test_waitlist_offer_rejects_booked_slot
-============================== 7 failed in 0.21s ===============================
+============================== 7 failed in 0.22s ===============================

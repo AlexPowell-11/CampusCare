@@ -4,8 +4,8 @@
 # Risk ranking: 1 = most harmful, 3 = least harmful
 #
 # TC-D01  Run reminder job twice -> no duplicate reminders     FR-40, NFR-12   Risk 1
-# TC-D02  Patient can't see another patient's appointments     FR-41, FR-15    Risk 1
-# TC-D03  Patient API doesn't show staff-only messages         FR-42, BR-09    Risk 1
+# TC-D02  Reminder uses the patient's preferred contact        FR-39           Risk 2
+# TC-D03  Slot API gives a JSON error for a bad date           NFR-08, NFR-06  Risk 3
 # TC-D04  Reminders only go out for upcoming appointments      FR-39           Risk 2
 # TC-D05  Slot API doesn't offer a time that's already booked  FR-06, BR-01    Risk 2
 # TC-D06  Data-quality report catches overlapping appointments FR-43           Risk 2
@@ -75,24 +75,28 @@ def test_reminder_job_twice_no_duplicates(client):
         assert count == 1, f"appointment {appointment_id} got {count} reminders"
 
 
-# TC-D02 (Risk 1)
-@pytest.mark.xfail(reason="DEF-D02: patient API doesn't check who is asking")
-def test_patient_cannot_see_other_patient_appointments(client):
-    login(client, "pat@example.com", "student")  # Pat is patient 1
-    response = client.get("/api/patient/2/appointments")  # Casey is patient 2
-    assert response.status_code == 403
+# TC-D02 (Risk 2)
+@pytest.mark.xfail(reason="DEF-D02: reminders always go by email, patient preference is ignored")
+def test_reminder_uses_patient_preferred_contact(client):
+    # Casey (patient 2) has preferred_contact = 'sms' in the seed data
+    login(client, "admin@example.com", "admin")
+    client.post("/jobs/reminders")
+
+    rows = run_sql(client, "SELECT channel FROM notifications WHERE user_id = 2")
+    assert rows[0][0] == "sms"
 
 
-# TC-D03 (Risk 1)
-@pytest.mark.xfail(reason="DEF-D03: staff-only message shows up in patient API")
-def test_patient_api_hides_staff_only_messages(client):
-    # Dr. Lee (user 3) writes a staff-only note in Casey's (user 2) thread
-    run_sql(client, "INSERT INTO message_threads(id, patient_id, provider_id, subject) VALUES(1, 2, 3, 'Follow up')")
-    run_sql(client, "INSERT INTO messages(thread_id, sender_id, body, staff_only) VALUES(1, 3, 'STAFF ONLY note about Casey', 1)")
+# TC-D03 (Risk 3)
+@pytest.mark.xfail(reason="DEF-D03: bad date crashes the slot API with a 500 error")
+def test_slot_api_bad_date_gives_json_error(client):
+    # turn off test mode crashing so we can see what a real user would get
+    app_module.app.config["PROPAGATE_EXCEPTIONS"] = False
+    response = client.get("/api/providers/3/slots?date=abc")
+    app_module.app.config["PROPAGATE_EXCEPTIONS"] = None
 
-    login(client, "pat@example.com", "student")
-    response = client.get("/api/patient/1/appointments")
-    assert "STAFF ONLY note about Casey" not in response.get_data(as_text=True)
+    # should be a 400 "bad request" with a JSON error message
+    assert response.status_code == 400
+    assert response.is_json
 
 
 # TC-D04 (Risk 2)

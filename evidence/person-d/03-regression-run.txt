@@ -1,0 +1,28 @@
+Full suite on updated main (templates/ folder fixed) - 2026-11-29 10:34
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-8.4.2, pluggy-1.7.0 -- /Users/jaylenmonroe/Documents/GitHub/CampusCare/.venv/bin/python
+rootdir: /Users/jaylenmonroe/Documents/GitHub/CampusCare
+collecting ... collected 12 items
+
+tests/test_api_reminders.py::test_reminder_job_twice_no_duplicates XFAIL [  8%]
+tests/test_api_reminders.py::test_reminder_uses_patient_preferred_contact XFAIL [ 16%]
+tests/test_api_reminders.py::test_slot_api_bad_date_gives_json_error XFAIL [ 25%]
+tests/test_api_reminders.py::test_reminders_only_for_upcoming_appointments XFAIL [ 33%]
+tests/test_api_reminders.py::test_slots_do_not_include_booked_time XFAIL [ 41%]
+tests/test_api_reminders.py::test_data_quality_finds_overlapping_appointments XFAIL [ 50%]
+tests/test_api_reminders.py::test_waitlist_offer_rejects_booked_slot XFAIL [ 58%]
+tests/test_domain.py::test_slot_end PASSED                               [ 66%]
+tests/test_domain.py::test_normal_transition PASSED                      [ 75%]
+tests/test_domain.py::test_reverse_transition PASSED                     [ 83%]
+tests/test_smoke.py::test_home_requires_login PASSED                     [ 91%]
+tests/test_smoke.py::test_login_page_loads PASSED                        [100%]
+
+=========================== short test summary info ============================
+XFAIL tests/test_api_reminders.py::test_reminder_job_twice_no_duplicates - DEF-D01: reminder job makes duplicates every time it runs
+XFAIL tests/test_api_reminders.py::test_reminder_uses_patient_preferred_contact - DEF-D02: reminders always go by email, patient preference is ignored
+XFAIL tests/test_api_reminders.py::test_slot_api_bad_date_gives_json_error - DEF-D03: bad date crashes the slot API with a 500 error
+XFAIL tests/test_api_reminders.py::test_reminders_only_for_upcoming_appointments - DEF-D04: reminders are sent for appointments that already happened
+XFAIL tests/test_api_reminders.py::test_slots_do_not_include_booked_time - DEF-D05: overlap check misses appointments that started earlier
+XFAIL tests/test_api_reminders.py::test_data_quality_finds_overlapping_appointments - DEF-D06: data-quality report only finds exact same start times
+XFAIL tests/test_api_reminders.py::test_waitlist_offer_rejects_booked_slot - DEF-D07: staff can offer a waitlist patient a slot that's already booked
+========================= 5 passed, 7 xfailed in 0.22s =========================
